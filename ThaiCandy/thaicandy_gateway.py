@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 MAX_BODY_BYTES = 256 * 1024
 MAX_DEPTH = 12
 MAX_STRING_CHARS = 20_000
+ALLOWED_API_SCOPES = frozenset({"data:read", "data:write"})
 ALLOWED_DATA_TYPES = {
     "customer.profile", "customer.contact", "content.document", "content.media_metadata",
     "finance.invoice", "finance.transaction", "inventory.item", "inventory.movement",
@@ -86,7 +88,10 @@ def _walk(value: Any, depth: int = 0) -> tuple[bool, str | None]:
             return True, "string too long"
         if SUSPICIOUS_TEXT.search(value):
             return True, "suspicious instruction or executable content"
-    elif value is not None and not isinstance(value, (bool, int, float)):
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            return True, "non-finite number"
+    elif value is not None and not isinstance(value, (bool, int)):
         return True, "unsupported value type"
     return False, None
 
@@ -170,7 +175,10 @@ def create_router(db_path: str, api_keys: dict[str, dict[str, Any]], admin_key_h
             raise HTTPException(status_code=401, detail="API key required", headers={"WWW-Authenticate": "ApiKey"})
         digest = _sha256(x_api_key)
         # Compare against all configured digests to avoid early-exit key matching.
-        match = next((cfg for key_hash, cfg in api_keys.items() if secrets.compare_digest(digest, key_hash)), None)
+        match = None
+        for key_hash, cfg in api_keys.items():
+            if secrets.compare_digest(digest, key_hash):
+                match = cfg
         if match is None:
             raise HTTPException(status_code=401, detail="Invalid API key")
         return match
@@ -197,16 +205,27 @@ def create_router(db_path: str, api_keys: dict[str, dict[str, Any]], admin_key_h
             recent.append(now)
             request_times[client_id] = recent
         content_length = request.headers.get("content-length")
-        if content_length and int(content_length) > MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="Payload too large")
-        serialized = json.dumps(body.payload, ensure_ascii=False, separators=(",", ":"))
+        if content_length:
+            try:
+                declared_length = int(content_length)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid Content-Length") from None
+            if declared_length < 0:
+                raise HTTPException(status_code=400, detail="Invalid Content-Length")
+            if declared_length > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="Payload too large")
+        if idempotency_key is not None and not 1 <= len(idempotency_key) <= 128:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must be 1 to 128 characters")
+        bad, reason = _walk(body.payload)
+        if reason == "non-finite number":
+            raise HTTPException(status_code=422, detail="Non-finite numbers are not valid JSON values")
+        serialized = json.dumps(body.payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         if len(serialized.encode("utf-8")) > MAX_BODY_BYTES:
             raise HTTPException(status_code=413, detail="Payload too large")
-        bad, reason = _walk(body.payload)
         state = "quarantined" if bad else "accepted"
         record_id, duplicate = store.save(
             str(client["client_id"]), body, _sanitize(body.payload), state, reason,
-            idempotency_key[:128] if idempotency_key else None,
+            idempotency_key if idempotency_key else None,
         )
         if duplicate:
             return JSONResponse(status_code=200, content={"record_id": record_id, "status": "duplicate"})
@@ -231,17 +250,30 @@ def create_router(db_path: str, api_keys: dict[str, dict[str, Any]], admin_key_h
 
 
 def load_api_keys() -> dict[str, dict[str, Any]]:
-    """Load raw client keys from env JSON, retaining only SHA-256 digests in memory."""
+    """Load validated client keys from env JSON, retaining only SHA-256 digests in memory."""
     raw = os.getenv("THAICANDY_API_KEYS", "[]")
-    entries = json.loads(raw)
+    try:
+        entries = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise RuntimeError("THAICANDY_API_KEYS must contain a JSON array") from None
+    if not isinstance(entries, list):
+        raise RuntimeError("THAICANDY_API_KEYS must contain a JSON array")
     result: dict[str, dict[str, Any]] = {}
     for item in entries:
-        key = item.get("key", "")
-        client_id = item.get("client_id", "")
-        scopes = item.get("scopes", [])
-        if len(key) < 32 or not client_id or not isinstance(scopes, list):
-            raise RuntimeError("Each API key needs >=32 chars, client_id and scopes")
-        result[_sha256(key)] = {"client_id": client_id, "scopes": scopes}
+        if not isinstance(item, dict):
+            raise RuntimeError("Each API key entry must be an object")
+        key = item.get("key")
+        client_id = item.get("client_id")
+        scopes = item.get("scopes")
+        if (not isinstance(key, str) or len(key) < 32 or not isinstance(client_id, str)
+            or not client_id.strip() or len(client_id.strip()) > 128 or not isinstance(scopes, list)
+            or not scopes or any(not isinstance(scope, str) for scope in scopes)
+            or any(scope not in ALLOWED_API_SCOPES for scope in scopes)):
+            raise RuntimeError("Each API key needs >=32 chars, a valid client_id and supported scopes")
+        digest = _sha256(key)
+        if digest in result:
+            raise RuntimeError("Duplicate API key configuration detected")
+        result[digest] = {"client_id": client_id.strip(), "scopes": list(dict.fromkeys(scopes))}
     return result
 
 
