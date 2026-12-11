@@ -62,6 +62,10 @@ def test_company_integration_starts_pending_and_never_accepts_raw_credentials(tm
         "provider": "Bad", "system_type": "custom", "api_key": "plaintext-secret"
     })
     assert rejected.status_code == 422
+    bad_ref = client.post(f"/api/hub/companies/{company_id}/integrations", headers=headers(key), json={
+        "provider": "Bad ref", "system_type": "custom", "secret_ref": "https://plain-secret.example/token"
+    })
+    assert bad_ref.status_code == 422
 
 
 def test_finance_documents_and_registry_records_are_company_scoped(tmp_path):
