@@ -216,10 +216,12 @@ def create_router(db_path: str, api_keys: dict[str, dict[str, Any]], admin_key_h
                 raise HTTPException(status_code=413, detail="Payload too large")
         if idempotency_key is not None and not 1 <= len(idempotency_key) <= 128:
             raise HTTPException(status_code=400, detail="Idempotency-Key must be 1 to 128 characters")
+        bad, reason = _walk(body.payload)
+        if reason == "non-finite number":
+            raise HTTPException(status_code=422, detail="Non-finite numbers are not valid JSON values")
         serialized = json.dumps(body.payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         if len(serialized.encode("utf-8")) > MAX_BODY_BYTES:
             raise HTTPException(status_code=413, detail="Payload too large")
-        bad, reason = _walk(body.payload)
         state = "quarantined" if bad else "accepted"
         record_id, duplicate = store.save(
             str(client["client_id"]), body, _sanitize(body.payload), state, reason,
