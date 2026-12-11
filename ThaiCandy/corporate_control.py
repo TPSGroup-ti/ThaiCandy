@@ -262,7 +262,7 @@ def create_corporate_router(db_path: str, admin_key_hash: str) -> APIRouter:
         contact_id, stamp = "ct_" + uuid.uuid4().hex[:16], now_iso()
         with store.connect() as db:
             require_company(db, company_id)
-            db.execute("INSERT INTO contacts VALUES (?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO contacts VALUES (?,?,?,?,?,?,?,?)",
                 (contact_id, company_id, data.channel, data.direction, data.subject,
                  data.notes, data.contact_person, stamp))
             store.audit(db, "contact.logged", company_id, data.subject)
