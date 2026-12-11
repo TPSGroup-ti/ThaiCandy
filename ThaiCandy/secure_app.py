@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from main import app, db
 from ingestion import configured_admin_key_hash, create_ingestion_router
+from corporate_control import create_corporate_router
 
 # Replace the wildcard CORS policy in the legacy app with an explicit allowlist.
 app.user_middleware = [m for m in app.user_middleware if m.cls is not CORSMiddleware]
@@ -19,7 +20,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-System-ID", "X-Connection-Token", "X-Admin-Key", "Idempotency-Key"],
 )
 
@@ -41,6 +42,11 @@ app.include_router(create_ingestion_router(
     validate_connection=validate_connection,
     system_is_active=system_is_active,
     db_path=os.getenv("THAICANDY_INGESTION_DB", "thaicandy_data/ingestion.sqlite3"),
+    admin_key_hash=ADMIN_KEY_HASH,
+))
+
+app.include_router(create_corporate_router(
+    db_path=os.getenv("THAICANDY_CORPORATE_DB", "thaicandy_data/corporate.sqlite3"),
     admin_key_hash=ADMIN_KEY_HASH,
 ))
 
