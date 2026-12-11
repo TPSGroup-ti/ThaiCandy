@@ -12,6 +12,7 @@ from main import app, db
 from ingestion import configured_admin_key_hash, create_ingestion_router
 from corporate_control import create_corporate_router
 from corporate_hub import create_corporate_hub_router
+from company_onboarding import create_onboarding_router
 
 # Replace the wildcard CORS policy in the legacy app with an explicit allowlist.
 app.user_middleware = [m for m in app.user_middleware if m.cls is not CORSMiddleware]
@@ -52,6 +53,12 @@ app.include_router(create_corporate_router(
 ))
 
 app.include_router(create_corporate_hub_router(
+    db_path=os.getenv("THAICANDY_CORPORATE_DB", "thaicandy_data/corporate.sqlite3"),
+    admin_key_hash=ADMIN_KEY_HASH,
+))
+
+# Public intake is deliberately separated from owner-only company administration.
+app.include_router(create_onboarding_router(
     db_path=os.getenv("THAICANDY_CORPORATE_DB", "thaicandy_data/corporate.sqlite3"),
     admin_key_hash=ADMIN_KEY_HASH,
 ))
