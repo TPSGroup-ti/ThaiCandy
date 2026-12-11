@@ -21,7 +21,6 @@ def test_ingest_rejects_non_finite_numbers(tmp_path):
 
     response = client.post(
         "/api/v1/ingest",
-        headers={"X-API-Key": key},
         content='{"source":"erp","data_type":"custom.record","payload":{"amount":NaN}}',
         headers={"X-API-Key": key, "Content-Type": "application/json"},
     )
