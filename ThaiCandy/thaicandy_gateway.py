@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 MAX_BODY_BYTES = 256 * 1024
 MAX_DEPTH = 12
 MAX_STRING_CHARS = 20_000
+ALLOWED_API_SCOPES = frozenset({"data:read", "data:write"})
 ALLOWED_DATA_TYPES = {
     "customer.profile", "customer.contact", "content.document", "content.media_metadata",
     "finance.invoice", "finance.transaction", "inventory.item", "inventory.movement",
@@ -231,17 +233,30 @@ def create_router(db_path: str, api_keys: dict[str, dict[str, Any]], admin_key_h
 
 
 def load_api_keys() -> dict[str, dict[str, Any]]:
-    """Load raw client keys from env JSON, retaining only SHA-256 digests in memory."""
+    """Load validated client keys from env JSON, retaining only SHA-256 digests in memory."""
     raw = os.getenv("THAICANDY_API_KEYS", "[]")
-    entries = json.loads(raw)
+    try:
+        entries = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise RuntimeError("THAICANDY_API_KEYS must contain a JSON array") from None
+    if not isinstance(entries, list):
+        raise RuntimeError("THAICANDY_API_KEYS must contain a JSON array")
     result: dict[str, dict[str, Any]] = {}
     for item in entries:
-        key = item.get("key", "")
-        client_id = item.get("client_id", "")
-        scopes = item.get("scopes", [])
-        if len(key) < 32 or not client_id or not isinstance(scopes, list):
-            raise RuntimeError("Each API key needs >=32 chars, client_id and scopes")
-        result[_sha256(key)] = {"client_id": client_id, "scopes": scopes}
+        if not isinstance(item, dict):
+            raise RuntimeError("Each API key entry must be an object")
+        key = item.get("key")
+        client_id = item.get("client_id")
+        scopes = item.get("scopes")
+        if (not isinstance(key, str) or len(key) < 32 or not isinstance(client_id, str)
+            or not client_id.strip() or len(client_id.strip()) > 128 or not isinstance(scopes, list)
+            or not scopes or any(not isinstance(scope, str) for scope in scopes)
+            or any(scope not in ALLOWED_API_SCOPES for scope in scopes)):
+            raise RuntimeError("Each API key needs >=32 chars, a valid client_id and supported scopes")
+        digest = _sha256(key)
+        if digest in result:
+            raise RuntimeError("Duplicate API key configuration detected")
+        result[digest] = {"client_id": client_id.strip(), "scopes": list(dict.fromkeys(scopes))}
     return result
 
 
