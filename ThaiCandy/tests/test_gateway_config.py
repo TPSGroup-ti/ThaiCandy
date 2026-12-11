@@ -53,7 +53,7 @@ def test_load_api_keys_rejects_duplicate_client_keys(monkeypatch):
         json.dumps([_entry(key=key), _entry(key=key, client_id="system-b")]),
     )
 
-    with pytest.raises(RuntimeError, match="duplicate"):
+    with pytest.raises(RuntimeError, match="(?i)duplicate"):
         load_api_keys()
 
 
