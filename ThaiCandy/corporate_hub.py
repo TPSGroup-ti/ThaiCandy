@@ -60,8 +60,9 @@ class IntegrationInput(BaseModel):
     @field_validator("secret_ref")
     @classmethod
     def reference_only(cls, value: str | None) -> str | None:
-        if value is not None and ("://" not in value or len(value) < 10):
-            raise ValueError("secret_ref must be a vault or secret-manager reference, never a raw credential")
+        allowed = ("vault://", "aws-sm://", "gcp-sm://", "azure-kv://", "doppler://")
+        if value is not None and (not value.startswith(allowed) or len(value) < 10):
+            raise ValueError("secret_ref must use an approved secret-manager URI scheme")
         return value
 
 
