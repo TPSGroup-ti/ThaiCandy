@@ -16,7 +16,7 @@ def _client(tmp_path, scopes=None):
     return TestClient(app), key
 
 
-def test_ingest_quarantines_non_finite_numbers(tmp_path):
+def test_ingest_rejects_non_finite_numbers(tmp_path):
     client, key = _client(tmp_path)
 
     response = client.post(
@@ -25,8 +25,8 @@ def test_ingest_quarantines_non_finite_numbers(tmp_path):
         json={"source": "erp", "data_type": "custom.record", "payload": {"amount": float("nan")}},
     )
 
-    assert response.status_code == 202
-    assert response.json()["status"] == "quarantined"
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Non-finite numbers are not valid JSON values"
 
 
 def test_ingest_rejects_overlong_idempotency_key_instead_of_truncating(tmp_path):
