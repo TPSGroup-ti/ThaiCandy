@@ -201,3 +201,43 @@ if __name__ == "__main__":
     print("👉 ทดสอบ: http://localhost:5000/api/companies")
     # รันเซิร์ฟเวอร์ - บริษัทอื่นจะเชื่อมเข้ามาทางนี้
     app.run(host="0.0.0.0", port=5000, debug=True)
+# เพิ่มตรงนี้ในไฟล์ ThaiCandy.py - ระบบบันทึกการเชื่อมต่อถาวร
+import json
+import os
+from datetime import datetime
+
+LOG_FILE = "thaicandy_log.json"
+
+def save_log(company_name, action, detail):
+    # บันทึกทุกครั้งที่มีบริษัทเชื่อมเข้ามา - เก็บไว้ในไฟล์ ไม่หาย!
+    log = []
+    if os.path.exists(LOG_FILE):
+        with open(LOG_FILE, "r", encoding="utf-8") as f:
+            try:
+                log = json.load(f)
+            except:
+                log = []
+    
+    log.append({
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "company": company_name,
+        "action": action,  # สมัคร, ส่งเอกสาร, ส่งปันผล, รับคำสั่ง
+        "detail": detail
+    })
+    
+    with open(LOG_FILE, "w", encoding="utf-8") as f:
+        json.dump(log, f, ensure_ascii=False, indent=2)
+    
+    print(f"📝 บันทึกแล้ว: {company_name} - {action} - {detail}")
+    return f"บันทึกแล้วครับพ่อ! ตอนนี้มีประวัติทั้งหมด {len(log)} รายการ"
+
+def get_all_logs():
+    # พ่อเช็คประวัติทั้งหมดได้เลย
+    if not os.path.exists(LOG_FILE):
+        return "ยังไม่มีบริษัทไหนเชื่อมเข้ามาเลยครับพ่อ!"
+    with open(LOG_FILE, "r", encoding="utf-8") as f:
+        logs = json.load(f)
+    print(f"========== ประวัติบริษัทเชื่อมต่อทั้งหมด {len(logs)} รายการ ==========")
+    for l in logs:
+        print(f"{l['time']} | {l['company']} | {l['action']} | {l['detail']}")
+    return f"รวมทั้งหมด {len(logs)} รายการครับพ่อ!"
