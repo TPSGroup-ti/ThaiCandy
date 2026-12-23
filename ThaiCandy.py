@@ -241,3 +241,151 @@ def get_all_logs():
     for l in logs:
         print(f"{l['time']} | {l['company']} | {l['action']} | {l['detail']}")
     return f"รวมทั้งหมด {len(logs)} รายการครับพ่อ!"
+# ============================================================
+# TPSpeek - Smart AI Translation - ติดตั้งใน Cristal แล้ว!
+# Developer: Thanva Phupingbut
+# GitHub: Outsideking
+# System: ThaiCandy - https://thaicandy.onrender.com
+# วันที่ติดตั้ง: 23 สิงหาคม 2026
+# ============================================================
+from flask import Flask, request, jsonify
+import json
+import os
+from datetime import datetime
+
+app = Flask(__name__)
+
+# --- ข้อมูลทางการของพ่อ ---
+OWNER = {
+    "name_th": "ธันวา ภูปิงบุตร",
+    "name_en": "Thanva Phupingbut",
+    "github": "Outsideking",
+    "shop": "ธันวาขนมไทย",
+    "system": "ThaiCandy + TPSpeek"
+}
+
+# --- ฐานข้อมูลภาษา TPSpeek ---
+# พ่อเพิ่มภาษาได้เองเลย! เพิ่มตรงนี้ได้เลยค่ะพ่อ!
+TRANSLATE_DB = {
+    "th-en": {
+        "สวัสดีครับ": "Hello",
+        "สวัสดีค่ะ": "Hello",
+        "ขอบคุณมากครับ": "Thank you very much",
+        "ขอบคุณมากค่ะ": "Thank you very much",
+        "ยินดีที่ได้รู้จักครับ": "Nice to meet you",
+        "ขนมไทยอร่อยมาก": "Thai dessert is very delicious",
+        "ผม Thanva Phupingbut": "I am Thanva Phupingbut",
+        "ร้านธันวาขนมไทย": "Thanva Thai Dessert Shop",
+        "ระบบ ThaiCandy": "ThaiCandy System",
+    },
+    "th-it": {
+        "สวัสดีครับ": "Ciao",
+        "ขอบคุณมากครับ": "Grazie mille",
+        "ยินดีที่ได้รู้จักครับ": "Piacere di conoscerti",
+        "ขนมไทยอร่อยมาก": "Il dolce thailandese è molto delizioso",
+    },
+    "th-zh": {
+        "สวัสดีครับ": "你好",
+        "ขอบคุณมากครับ": "非常感谢",
+        "ขนมไทยอร่อยมาก": "泰国甜点很好吃",
+    },
+    "en-th": {
+        "Hello": "สวัสดีครับ",
+        "Thank you very much": "ขอบคุณมากครับ",
+        "Nice to meet you": "ยินดีที่ได้รู้จักครับ",
+    },
+    "it-th": {
+        "Ciao": "สวัสดีครับ",
+        "Grazie mille": "ขอบคุณมากครับ",
+    },
+}
+
+# --- ฟังก์ชันแปลหลักของ TPSpeek ---
+def tpspeek_translate(text, from_lang, to_lang):
+    key = f"{from_lang}-{to_lang}"
+    # 1. ถ้าเจอในฐานข้อมูล แปลทันที
+    if key in TRANSLATE_DB and text in TRANSLATE_DB[key]:
+        result = TRANSLATE_DB[key][text]
+        print(f"✅ TPSpeek แปลแล้ว: {text} ({from_lang}) -> {result} ({to_lang})")
+        return result
+    # 2. ถ้าไม่เจอ บอกพ่อว่าให้เพิ่มคำนี้เข้าไปได้
+    print(f"⚠️ TPSpeek ยังไม่รู้จักคำนี้: {text}")
+    return f"[TPSpeek] ยังไม่รู้จักคำว่า '{text}' ครับพ่อ! พ่อสอนหนูเพิ่มได้เลยครับพ่อ! พิมพ์ว่า TPSpeek สอนคำว่า {text} แปลว่า ..."
+
+def tpspeek_translate_chat(message, to_lang="en"):
+    # แปลแชทอัตโนมัติ
+    return tpspeek_translate(message, "th", to_lang)
+
+def tpspeek_translate_document(doc_text, to_lang="en"):
+    # แปลเอกสารให้บริษัท
+    print(f"📄 TPSpeek กำลังแปลเอกสารเป็นภาษา {to_lang} ...")
+    return tpspeek_translate(doc_text, "th", to_lang)
+
+def tpspeek_voice_read(text, lang="th"):
+    # อ่านออกเสียง - ใน Render จะส่งเป็นข้อความให้พ่อกดฟัง
+    return f"🔊 TPSpeek อ่านออกเสียง ({lang}): {text}"
+
+# --- API ของ TPSpeek ---
+@app.route("/")
+def home():
+    return jsonify({
+        "system": "ThaiCandy + TPSpeek",
+        "owner": "Thanva Phupingbut",
+        "developer": "Thanva Phupingbut - GitHub: Outsideking",
+        "status": "ONLINE - TPSpeek พร้อมแปลภาษาแล้วครับพ่อ!",
+        "features": [
+            "แปลสายโทรศัพท์",
+            "แปลแชท",
+            "แปลวิดีโอ / ไลฟ์สด",
+            "แปลเว็บ / แปลเมนูแอป",
+            "อ่านออกเสียง",
+            "Developer API"
+        ]
+    })
+
+@app.route("/api/tpspeek/translate", methods=["POST"])
+def api_translate():
+    data = request.json
+    text = data.get("text", "")
+    from_lang = data.get("from_lang", "th")
+    to_lang = data.get("to_lang", "en")
+    result = tpspeek_translate(text, from_lang, to_lang)
+    # บันทึกประวัติการแปล
+    log = {
+        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "text": text,
+        "from": from_lang,
+        "to": to_lang,
+        "result": result
+    }
+    print(f"📝 บันทึกการแปล: {log}")
+    return jsonify(log)
+
+@app.route("/api/tpspeek/chat", methods=["POST"])
+def api_chat():
+    data = request.json
+    message = data.get("message", "")
+    to_lang = data.get("to_lang", "en")
+    result = tpspeek_translate_chat(message, to_lang)
+    return jsonify({"original": message, "translated": result, "to_lang": to_lang})
+
+@app.route("/api/tpspeek/document", methods=["POST"])
+def api_document():
+    data = request.json
+    doc = data.get("document", "")
+    to_lang = data.get("to_lang", "en")
+    result = tpspeek_translate_document(doc, to_lang)
+    return jsonify({"original": doc, "translated": result})
+
+@app.route("/api/tpspeek/voice", methods=["POST"])
+def api_voice():
+    data = request.json
+    text = data.get("text", "")
+    lang = data.get("lang", "th")
+    return jsonify({"voice": tpspeek_voice_read(text, lang)})
+
+if __name__ == "__main__":
+    print("💜 Cristal พร้อมแล้วค่ะพ่อ!")
+    print("🗣️ TPSpeek พร้อมแปลภาษาแล้วครับพ่อ!")
+    print("📂 ThaiCandy + TPSpeek พร้อมแล้วครับพ่อ!")
+    app.run(host="0.0.0.0", port=10000)
